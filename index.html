@@ -279,8 +279,10 @@ footer{text-align:center;padding:17px;color:#888;font-size:11px}
 </div>
 <footer>My Personal Profile © 2026</footer>
 
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+
 import {
   getAuth,
   GoogleAuthProvider,
@@ -290,6 +292,7 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
 import {
   getFirestore,
   doc,
@@ -298,21 +301,38 @@ import {
   deleteDoc
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
-// =========================================================================
-// PENTING: GANTI NILAI DI BAWAH DENGAN KONFIGURASI PROYEK FIREBASE ANDA
-// =========================================================================
+/* =====================================================
+   1. KONFIGURASI FIREBASE
+   ISI SESUAI PROJECT FIREBASE MILIK ANDA
+===================================================== */
+
 const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""","
+  apiKey: "ISI_API_KEY",
+  authDomain: "ISI_AUTH_DOMAIN",
+  projectId: "ISI_PROJECT_ID",
+  storageBucket: "ISI_STORAGE_BUCKET",
+  messagingSenderId: "ISI_MESSAGING_SENDER_ID",
+  appId: "ISI_APP_ID"
 };
 
-const DEFAULT_PHOTO = "https://placehold.co/200x200?text=PROFILE";
-const SETTINGS_KEY = "my_personal_profile_ui_v1";
+const REQUIRED = [
+  "apiKey",
+  "authDomain",
+  "projectId",
+  "messagingSenderId",
+  "appId"
+];
+
+const configReady = REQUIRED.every(key => {
+  const value = String(firebaseConfig[key] || "");
+  return value && !value.startsWith("ISI_");
+});
+
+const DEFAULT_PHOTO =
+  "https://placehold.co/200x200?text=PROFILE";
+
 const LOCAL_PROFILE_KEY = "my_personal_profile_local_v1";
+const SETTINGS_KEY = "my_personal_profile_ui_v1";
 
 const DEFAULT_SETTINGS = {
   theme: "light",
@@ -324,54 +344,35 @@ const DEFAULT_SETTINGS = {
   purple: "#7139c9"
 };
 
-let currentUser = null;
-let photoDataUrl = "";
-let coverDataUrl = "";
+const $ = id => document.getElementById(id);
+
+let app = null;
 let auth = null;
 let db = null;
+let currentUser = null;
 let firebaseReady = false;
 
-const $ = (id) => document.getElementById(id);
+let photoDataUrl = "";
+let coverDataUrl = "";
+let currentSettings = {...DEFAULT_SETTINGS};
 
-function setStatus(msg) {
-  const el = $("status");
-  if (el) el.textContent = msg;
+const params = new URLSearchParams(location.search);
+const publicUid = params.get("uid");
+
+/* =====================================================
+   2. STATUS
+===================================================== */
+
+function setStatus(message) {
+  $("status").textContent = message;
 }
 
-// --- 1. PENGATURAN TAMPILAN ---
-function applySettings(cfg) {
-  const s = { ...DEFAULT_SETTINGS, ...cfg };
-  document.body.classList.toggle("dark-mode", s.theme === "dark");
-  document.documentElement.style.setProperty("--chosen-font", `'${s.font}', Arial, sans-serif`);
-  document.documentElement.style.setProperty("--chosen-size", `${s.fontSize}px`);
-  document.documentElement.style.setProperty("--chosen-weight", s.fontWeight);
-  document.documentElement.style.setProperty("--chosen-style", s.fontStyle);
-  document.documentElement.style.setProperty("--purple", s.purple);
-
-  if (s.theme === "dark" && s.textColor === DEFAULT_SETTINGS.textColor) {
-    document.documentElement.style.setProperty("--chosen-text-color", "#f4f1ff");
-  } else {
-    document.documentElement.style.setProperty("--chosen-text-color", s.textColor);
-  }
-
-  $("themeSetting").value = s.theme;
-  $("fontSetting").value = s.font;
-  $("fontSizeSetting").value = s.fontSize;
-  $("fontSizeValue").textContent = `${s.fontSize} px`;
-  $("fontWeightSetting").value = s.fontWeight;
-  $("fontStyleSetting").value = s.fontStyle;
-  $("textColorSetting").value = s.textColor;
-  $("colorSetting").value = s.purple;
-
-  const preview = $("previewMain");
-  preview.style.fontFamily = `'${s.font}', Arial, sans-serif`;
-  preview.style.fontSize = `${Math.max(18, Number(s.fontSize) + 8)}px`;
-  preview.style.fontWeight = s.fontWeight;
-  preview.style.fontStyle = s.fontStyle;
-  preview.style.color = s.theme === "dark" && s.textColor === DEFAULT_SETTINGS.textColor ? "#f4f1ff" : s.textColor;
-}
+/* =====================================================
+   3. PENGATURAN TAMPILAN
+===================================================== */
 
 function readSettingsFromUI() {
+
   return {
     theme: $("themeSetting").value,
     font: $("fontSetting").value,
@@ -381,53 +382,275 @@ function readSettingsFromUI() {
     textColor: $("textColorSetting").value,
     purple: $("colorSetting").value
   };
+
 }
 
-window.toggleSettings = function () {
-  $("settingsPanel").classList.toggle("active");
-};
+function applySettings(settings = {}) {
 
-window.saveSettings = function () {
-  const s = readSettingsFromUI();
-  applySettings(s);
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
-  setStatus("Pengaturan tampilan berhasil disimpan.");
-};
+  const s = {
+    ...DEFAULT_SETTINGS,
+    ...settings
+  };
 
-window.resetSettings = function () {
-  localStorage.removeItem(SETTINGS_KEY);
-  applySettings(DEFAULT_SETTINGS);
-  setStatus("Pengaturan tampilan dikembalikan ke awal.");
-};
+  currentSettings = s;
 
-["themeSetting", "fontSetting", "fontSizeSetting", "fontWeightSetting", "fontStyleSetting", "textColorSetting", "colorSetting"]
-  .forEach((id) => {
-    $(id).addEventListener("input", () => applySettings(readSettingsFromUI()));
+  document.body.classList.toggle(
+    "dark-mode",
+    s.theme === "dark"
+  );
+
+  const root = document.documentElement;
+
+  root.style.setProperty(
+    "--chosen-font",
+    `"${s.font}", Arial, sans-serif`
+  );
+
+  root.style.setProperty(
+    "--chosen-size",
+    Number(s.fontSize) + "px"
+  );
+
+  root.style.setProperty(
+    "--chosen-weight",
+    s.fontWeight
+  );
+
+  root.style.setProperty(
+    "--chosen-style",
+    s.fontStyle
+  );
+
+  root.style.setProperty(
+    "--chosen-text-color",
+    s.textColor
+  );
+
+  root.style.setProperty(
+    "--purple",
+    s.purple
+  );
+
+  root.style.setProperty(
+    "--blue",
+    `color-mix(in srgb, ${s.purple} 65%, #398bdc)`
+  );
+
+  $("themeSetting").value = s.theme;
+  $("fontSetting").value = s.font;
+  $("fontSizeSetting").value = s.fontSize;
+  $("fontSizeValue").textContent = s.fontSize + " px";
+  $("fontWeightSetting").value = s.fontWeight;
+  $("fontStyleSetting").value = s.fontStyle;
+  $("textColorSetting").value = s.textColor;
+  $("colorSetting").value = s.purple;
+
+  const preview = $("previewMain");
+
+  preview.style.fontFamily =
+    `"${s.font}", Arial, sans-serif`;
+
+  preview.style.fontSize =
+    Math.max(18, Number(s.fontSize) + 8) + "px";
+
+  preview.style.fontWeight = s.fontWeight;
+  preview.style.fontStyle = s.fontStyle;
+  preview.style.color = s.textColor;
+
+  $("settingsButton").style.background = s.purple;
+
+  document.querySelector(
+    'meta[name="theme-color"]'
+  ).content = s.theme === "dark"
+    ? "#171525"
+    : s.purple;
+
+}
+
+/* Perubahan langsung terlihat pada preview */
+
+[
+  "themeSetting",
+  "fontSetting",
+  "fontSizeSetting",
+  "fontWeightSetting",
+  "fontStyleSetting",
+  "textColorSetting",
+  "colorSetting"
+].forEach(id => {
+
+  $(id).addEventListener("input", () => {
+
+    applySettings(readSettingsFromUI());
+
   });
 
-// --- 2. HITUNG UMUR & RENDER PROFIL ---
-function calculateAge(birthStr) {
-  if (!birthStr) return "-";
-  const birth = new Date(birthStr);
+});
+
+/* Buka dan tutup panel */
+
+window.toggleSettings = function() {
+
+  $("settingsPanel").classList.toggle("active");
+
+};
+
+/* SIMPAN PENGATURAN KE FIRESTORE */
+
+window.saveSettings = async function() {
+
+  if (!currentUser) {
+    setStatus("Silakan masuk menggunakan Google terlebih dahulu.");
+    return;
+  }
+
+  try {
+
+    const settings = readSettingsFromUI();
+
+    await setDoc(
+      doc(db, "profiles", currentUser.uid),
+      {
+        settings: settings,
+        updatedAt: new Date().toISOString()
+      },
+      {merge: true}
+    );
+
+    currentSettings = settings;
+
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify(settings)
+    );
+
+    applySettings(settings);
+
+    setStatus("Pengaturan berhasil disimpan secara online.");
+
+  } catch(error) {
+
+    console.error(error);
+
+    setStatus(
+      "Gagal menyimpan pengaturan: " + error.message
+    );
+
+  }
+
+};
+
+/* KEMBALIKAN PENGATURAN AWAL */
+
+window.resetSettings = async function() {
+
+  applySettings(DEFAULT_SETTINGS);
+
+  if (!currentUser) {
+    setStatus("Masuk terlebih dahulu untuk menyimpan perubahan.");
+    return;
+  }
+
+  try {
+
+    await setDoc(
+      doc(db, "profiles", currentUser.uid),
+      {
+        settings: DEFAULT_SETTINGS
+      },
+      {merge: true}
+    );
+
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify(DEFAULT_SETTINGS)
+    );
+
+    setStatus("Pengaturan berhasil dikembalikan.");
+
+  } catch(error) {
+
+    setStatus("Gagal menyimpan pengaturan awal.");
+
+  }
+
+};
+
+/* =====================================================
+   4. UMUR DAN TAUTAN
+===================================================== */
+
+function calculateAge(value) {
+
+  if (!value) return "-";
+
+  const birth = new Date(value);
+
   if (Number.isNaN(birth.getTime())) return "-";
+
   const today = new Date();
+
   let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  return age >= 0 ? `${age} tahun` : "-";
+
+  if (
+    today.getMonth() < birth.getMonth() ||
+    (
+      today.getMonth() === birth.getMonth() &&
+      today.getDate() < birth.getDate()
+    )
+  ) {
+    age--;
+  }
+
+  return age >= 0 ? age + " tahun" : "-";
+
 }
 
-function normalizeUrl(url) {
-  const clean = (url || "").trim();
-  if (!clean) return "";
-  return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+function normalizeUrl(value) {
+
+  const url = (value || "").trim();
+
+  if (!url) return "";
+
+  const result = /^https?:\/\//i.test(url)
+    ? url
+    : "https://" + url;
+
+  try {
+
+    const parsed = new URL(result);
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      return "";
+    }
+
+    return parsed.href;
+
+  } catch {
+
+    return "";
+
+  }
+
 }
+
+/* =====================================================
+   5. MENAMPILKAN PROFIL
+===================================================== */
 
 function renderProfile(data = {}) {
-  $("showName").textContent = data.name || "Nama Kamu";
-  $("showJob").textContent = data.job || "Pekerjaan / Profesi";
-  $("showAddress").textContent = data.address || "Alamat Kamu";
-  $("showBio").textContent = data.bio || "Tuliskan sesuatu tentang dirimu...";
+
+  $("showName").textContent =
+    data.name || "Nama Kamu";
+
+  $("showJob").textContent =
+    data.job || "Pekerjaan / Profesi";
+
+  $("showAddress").textContent =
+    data.address || "Alamat Kamu";
+
+  $("showBio").textContent =
+    data.bio || "Tuliskan sesuatu tentang dirimu...";
 
   $("detailName").textContent = data.name || "-";
   $("detailAddress").textContent = data.address || "-";
@@ -439,284 +662,676 @@ function renderProfile(data = {}) {
 
   photoDataUrl = data.photo || "";
   coverDataUrl = data.cover || "";
-  $("profilePhoto").src = photoDataUrl || DEFAULT_PHOTO;
-  $("cover").style.backgroundImage = coverDataUrl ? `url("${coverDataUrl}")` : "";
 
-  const linksContainer = $("showLinks");
-  linksContainer.innerHTML = "";
-  const linkItems = [
-    { label: "🌐 Website", url: data.website },
-    { label: "📸 Instagram", url: data.instagram },
-    { label: "📘 Facebook", url: data.facebook },
-    { label: "🎵 TikTok", url: data.tiktok },
-    { label: "𝕏 Twitter", url: data.twitter }
+  $("profilePhoto").src =
+    photoDataUrl || DEFAULT_PHOTO;
+
+  $("cover").style.backgroundImage =
+    coverDataUrl
+      ? `url("${coverDataUrl}")`
+      : "";
+
+  const container = $("showLinks");
+
+  container.replaceChildren();
+
+  const links = [
+    ["🌐 Website", data.website],
+    ["📸 Instagram", data.instagram],
+    ["📘 Facebook", data.facebook],
+    ["🎵 TikTok", data.tiktok],
+    ["𝕏 Twitter", data.twitter]
   ];
 
-  linkItems.forEach((item) => {
-    const href = normalizeUrl(item.url);
-    if (href) {
-      const a = document.createElement("a");
-      a.href = href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = item.label;
-      linksContainer.appendChild(a);
-    }
+  links.forEach(([label, value]) => {
+
+    const href = normalizeUrl(value);
+
+    if (!href) return;
+
+    const a = document.createElement("a");
+
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = label;
+
+    container.appendChild(a);
+
   });
+
 }
 
+/* =====================================================
+   6. FORM BIODATA
+===================================================== */
+
+const fields = [
+  "name",
+  "address",
+  "birth",
+  "job",
+  "email",
+  "phone",
+  "bio",
+  "website",
+  "instagram",
+  "facebook",
+  "tiktok",
+  "twitter"
+];
+
 function fillForm(data = {}) {
-  $("name").value = data.name || "";
-  $("address").value = data.address || "";
-  $("birth").value = data.birth || "";
-  $("job").value = data.job || "";
-  $("email").value = data.email || "";
-  $("phone").value = data.phone || "";
-  $("bio").value = data.bio || "";
-  $("website").value = data.website || "";
-  $("instagram").value = data.instagram || "";
-  $("facebook").value = data.facebook || "";
-  $("tiktok").value = data.tiktok || "";
-  $("twitter").value = data.twitter || "";
+
+  fields.forEach(id => {
+
+    $(id).value = data[id] || "";
+
+  });
+
   renderProfile(data);
+
 }
 
 function collectFormData() {
-  return {
-    name: $("name").value.trim(),
-    address: $("address").value.trim(),
-    birth: $("birth").value,
-    job: $("job").value.trim(),
-    email: $("email").value.trim(),
-    phone: $("phone").value.trim(),
-    bio: $("bio").value.trim(),
-    website: $("website").value.trim(),
-    instagram: $("instagram").value.trim(),
-    facebook: $("facebook").value.trim(),
-    tiktok: $("tiktok").value.trim(),
-    twitter: $("twitter").value.trim(),
-    photo: photoDataUrl,
-    cover: coverDataUrl,
-    updatedAt: new Date().toISOString()
-  };
-}
 
-// Live preview saat mengetik di form
-["name", "address", "birth", "job", "email", "phone", "bio", "website", "instagram", "facebook", "tiktok", "twitter"]
-  .forEach((id) => {
-    $(id).addEventListener("input", () => renderProfile(collectFormData()));
+  const data = {};
+
+  fields.forEach(id => {
+
+    data[id] = $(id).value.trim();
+
   });
 
-// --- 3. KOMPRESI GAMBAR (AGAR MUAT DI FIRESTORE < 1 MB) ---
-function compressImage(file, maxWidth, quality = 0.78) {
+  data.photo = photoDataUrl;
+  data.cover = coverDataUrl;
+
+  data.updatedAt = new Date().toISOString();
+
+  return data;
+
+}
+
+/* Preview otomatis */
+
+fields.forEach(id => {
+
+  $(id).addEventListener("input", () => {
+
+    renderProfile(collectFormData());
+
+  });
+
+});
+
+/* =====================================================
+   7. KOMPRESI FOTO
+===================================================== */
+
+function compressImage(file, maxWidth, quality) {
+
   return new Promise((resolve, reject) => {
-    if (!file) return reject(new Error("File tidak ditemukan."));
-    if (file.size > 5 * 1024 * 1024) {
-      return reject(new Error("Ukuran file maksimal 5 MB."));
-    }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / img.width);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.onerror = () => reject(new Error("Gagal memproses gambar."));
-      img.src = e.target.result;
-    };
-    reader.onerror = () => reject(new Error("Gagal membaca file."));
-    reader.readAsDataURL(file);
-  });
-}
 
-$("profileFile").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    setStatus("Mengompres foto profil...");
-    photoDataUrl = await compressImage(file, 400, 0.8);
-    $("profilePhoto").src = photoDataUrl;
-    setStatus("Foto profil siap. Klik SIMPAN BIODATA untuk menyimpan.");
-  } catch (err) {
-    alert(err.message);
-    setStatus(err.message);
-  }
-});
-
-$("coverFile").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    setStatus("Mengompres foto sampul...");
-    coverDataUrl = await compressImage(file, 1000, 0.75);
-    $("cover").style.backgroundImage = `url("${coverDataUrl}")`;
-    setStatus("Foto sampul siap. Klik SIMPAN BIODATA untuk menyimpan.");
-  } catch (err) {
-    alert(err.message);
-    setStatus(err.message);
-  }
-});
-
-// --- 4. INISIALISASI FIREBASE & AUTENTIKASI GOOGLE ---
-const isPlaceholderConfig = firebaseConfig.apiKey.includes("GANTI_DENGAN");
-
-if (!isPlaceholderConfig) {
-  try {
-    const app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-    firebaseReady = true;
-  } catch (err) {
-    console.error("Firebase init error:", err);
-    setStatus("Gagal memuat Firebase: " + err.message);
-  }
-} else {
-  setStatus("⚠️ Konfigurasi Firebase belum diisi pada kode HTML. Saat ini data hanya tersimpan sementara di browser.");
-}
-
-const urlParams = new URLSearchParams(window.location.search);
-const publicUid = urlParams.get("uid");
-
-async function loadCloudProfile(uid) {
-  if (!firebaseReady || !db) return;
-  try {
-    setStatus("Memuat data profil dari server...");
-    const snap = await getDoc(doc(db, "profiles", uid));
-    if (snap.exists()) {
-      fillForm(snap.data());
-      setStatus("Profil berhasil dimuat.");
-    } else {
-      setStatus("Profil belum memiliki data tersimpan.");
-    }
-  } catch (err) {
-    console.error(err);
-    setStatus("Gagal memuat profil: " + err.message);
-  }
-}
-
-if (firebaseReady && auth) {
-  // Tangani hasil redirect jika login menggunakan mode redirect di HP
-  getRedirectResult(auth).catch((err) => {
-    console.error("Redirect login error:", err);
-    setStatus("Login Google gagal: " + err.message);
-  });
-
-  onAuthStateChanged(auth, async (user) => {
-    currentUser = user;
-    if (publicUid && (!user || user.uid !== publicUid)) {
-      $("editArea").classList.add("hidden");
-      $("settingsButton").classList.add("hidden");
-      await loadCloudProfile(publicUid);
+    if (!file) {
+      reject(new Error("File tidak ditemukan."));
       return;
     }
 
-    if (user) {
-      $("signedOut").classList.add("hidden");
-      $("signedIn").classList.remove("hidden");
-        $("editArea").classList.remove("hidden");
-      $("settingsButton").classList.remove("hidden");
-      $("accountInfo").textContent = `Masuk sebagai: ${user.displayName || ""} (${user.email})`;
-
-      const shareUrl = `${window.location.origin}${window.location.pathname}?uid=${user.uid}`;
-      $("shareLink").textContent = shareUrl;
-      $("shareArea").classList.remove("hidden");
-
-      await loadCloudProfile(user.uid);
-    } else {
-      $("signedOut").classList.remove("hidden");
-      $("signedIn").classList.add("hidden");
-      $("shareArea").classList.add("hidden");
-      const localDraft = JSON.parse(localStorage.getItem(LOCAL_PROFILE_KEY) || "{}");
-      fillForm(localDraft);
-      setStatus("Silakan login dengan Google untuk menyimpan profil secara online.");
+    if (file.size > 5 * 1024 * 1024) {
+      reject(new Error("Maksimal ukuran foto asli 5 MB."));
+      return;
     }
+
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("File harus berupa gambar."));
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = event => {
+
+      const image = new Image();
+
+      image.onload = () => {
+
+        const scale = Math.min(
+          1,
+          maxWidth / image.width
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.drawImage(
+          image,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+
+        resolve(
+          canvas.toDataURL("image/jpeg", quality)
+        );
+
+      };
+
+      image.onerror = () => {
+        reject(new Error("Gagal memproses foto."));
+      };
+
+      image.src = event.target.result;
+
+    };
+
+    reader.onerror = () => {
+      reject(new Error("Gagal membaca foto."));
+    };
+
+    reader.readAsDataURL(file);
+
   });
-} else {
-  const localDraft = JSON.parse(localStorage.getItem(LOCAL_PROFILE_KEY) || "{}");
-  fillForm(localDraft);
+
 }
 
-$("googleLogin").addEventListener("click", async () => {
-  if (!firebaseReady || !auth) {
-    alert("Isi dulu firebaseConfig di dalam kode HTML dan daftarkan domain bioku-hub.github.io di Firebase Console.");
-    return;
-  }
-  const provider = new GoogleAuthProvider();
+$("profileFile").addEventListener("change", async event => {
+
+  const file = event.target.files[0];
+
+  if (!file) return;
+
   try {
-    setStatus("Membuka jendela login Google...");
-    await signInWithPopup(auth, provider);
-  } catch (err) {
-    // Fallback ke redirect jika browser HP/WebView memblokir popup
-    if (err.code === "auth/popup-blocked" || err.code === "auth/cancelled-popup-request") {
-      await signInWithRedirect(auth, provider);
-    } else {
-      console.error(err);
-      alert("Gagal login Google: " + err.message);
-      setStatus("Gagal login Google: " + err.message);
-    }
+
+    setStatus("Mengompres foto profil...");
+
+    photoDataUrl = await compressImage(file, 400, 0.75);
+
+    $("profilePhoto").src = photoDataUrl;
+
+    setStatus("Foto profil siap disimpan.");
+
+  } catch(error) {
+
+    alert(error.message);
+
+    setStatus(error.message);
+
   }
+
 });
+
+$("coverFile").addEventListener("change", async event => {
+
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  try {
+
+    setStatus("Mengompres foto sampul...");
+
+    coverDataUrl = await compressImage(file, 1000, 0.70);
+
+    $("cover").style.backgroundImage =
+      `url("${coverDataUrl}")`;
+
+    setStatus("Foto sampul siap disimpan.");
+
+  } catch(error) {
+
+    alert(error.message);
+
+    setStatus(error.message);
+
+  }
+
+});
+
+/* =====================================================
+   8. FIREBASE
+===================================================== */
+
+if (configReady) {
+
+  try {
+
+    app = initializeApp(firebaseConfig);
+
+    auth = getAuth(app);
+
+    db = getFirestore(app);
+
+    firebaseReady = true;
+
+  } catch(error) {
+
+    console.error(error);
+
+    setStatus("Firebase gagal dijalankan: " + error.message);
+
+  }
+
+} else {
+
+  setStatus("Lengkapi konfigurasi Firebase terlebih dahulu.");
+
+}
+
+/* =====================================================
+   9. MEMUAT PROFIL ONLINE
+===================================================== */
+
+async function loadCloudProfile(uid) {
+
+  if (!firebaseReady || !uid) return;
+
+  try {
+
+    setStatus("Memuat profil...");
+
+    const reference = doc(db, "profiles", uid);
+
+    const snapshot = await getDoc(reference);
+
+    if (!snapshot.exists()) {
+
+      fillForm({});
+
+      applySettings(DEFAULT_SETTINGS);
+
+      setStatus("Profil belum memiliki data.");
+
+      return;
+
+    }
+
+    const data = snapshot.data();
+
+    fillForm(data);
+
+    /* INI BAGIAN PENTING:
+       Memuat gaya tulisan pemilik profil */
+
+    applySettings(
+      data.settings || DEFAULT_SETTINGS
+    );
+
+    setStatus("Profil berhasil dimuat.");
+
+  } catch(error) {
+
+    console.error(error);
+
+    setStatus(
+      "Gagal memuat profil: " + error.message
+    );
+
+  }
+
+}
+
+/* =====================================================
+   10. TAUTAN UNIK SETIAP PENGGUNA
+===================================================== */
+
+function updateShareLink(user) {
+
+  const shareUrl =
+    location.origin +
+    location.pathname +
+    "?uid=" +
+    encodeURIComponent(user.uid);
+
+  $("shareLink").textContent = shareUrl;
+
+  $("shareArea").classList.remove("hidden");
+
+}
+
+/* =====================================================
+   11. LOGIN GOOGLE
+===================================================== */
+
+const provider = new GoogleAuthProvider();
+
+provider.setCustomParameters({
+  prompt: "select_account"
+});
+
+$("googleLogin").addEventListener("click", async () => {
+
+  if (!firebaseReady) {
+
+    alert("Periksa konfigurasi Firebase terlebih dahulu.");
+
+    return;
+
+  }
+
+  try {
+
+    setStatus("Membuka login Google...");
+
+    await signInWithPopup(auth, provider);
+
+  } catch(error) {
+
+    if (
+      [
+        "auth/popup-blocked",
+        "auth/cancelled-popup-request",
+        "auth/popup-closed-by-user"
+      ].includes(error.code)
+    ) {
+
+      try {
+
+        await signInWithRedirect(auth, provider);
+
+      } catch(redirectError) {
+
+        setStatus(redirectError.message);
+
+      }
+
+    } else {
+
+      console.error(error);
+
+      setStatus("Login gagal: " + error.message);
+
+    }
+
+  }
+
+});
+
+/* Menangani login redirect */
+
+if (firebaseReady) {
+
+  getRedirectResult(auth).catch(error => {
+
+    console.error(error);
+
+    setStatus("Login redirect gagal: " + error.message);
+
+  });
+
+}
+
+/* =====================================================
+   12. STATUS LOGIN DAN PROFIL PUBLIK
+===================================================== */
+
+if (firebaseReady) {
+
+  onAuthStateChanged(auth, async user => {
+
+    currentUser = user;
+
+    $("signedOut").classList.toggle("hidden", !!user);
+
+    $("signedIn").classList.toggle("hidden", !user);
+
+    if (user) {
+
+      $("accountInfo").textContent =
+        "Masuk sebagai: " +
+        (user.displayName || user.email);
+
+    }
+
+    /* Jika tautan mengandung UID,
+       selalu tampilkan profil UID tersebut. */
+
+    if (publicUid) {
+
+      const isOwner =
+        !!user && user.uid === publicUid;
+
+      $("editArea").classList.toggle(
+        "hidden",
+        !isOwner
+      );
+
+      $("settingsButton").classList.toggle(
+        "hidden",
+        !isOwner
+      );
+
+      $("settingsPanel").classList.remove("active");
+
+      $("shareArea").classList.add("hidden");
+
+      await loadCloudProfile(publicUid);
+
+      if (isOwner) {
+
+        updateShareLink(user);
+
+      }
+
+      return;
+
+    }
+
+    if (user) {
+
+      $("editArea").classList.remove("hidden");
+
+      $("settingsButton").classList.remove("hidden");
+
+      updateShareLink(user);
+
+      await loadCloudProfile(user.uid);
+
+    } else {
+
+      $("editArea").classList.remove("hidden");
+
+      $("settingsButton").classList.remove("hidden");
+
+      const draft = JSON.parse(
+        localStorage.getItem(LOCAL_PROFILE_KEY) || "{}"
+      );
+
+      fillForm(draft);
+
+      applySettings(
+        JSON.parse(
+          localStorage.getItem(SETTINGS_KEY) || "null"
+        ) || DEFAULT_SETTINGS
+      );
+
+      setStatus("Silakan masuk menggunakan Google.");
+
+    }
+
+  });
+
+} else {
+
+  $("editArea").classList.remove("hidden");
+
+  const draft = JSON.parse(
+    localStorage.getItem(LOCAL_PROFILE_KEY) || "{}"
+  );
+
+  fillForm(draft);
+
+  applySettings(
+    JSON.parse(
+      localStorage.getItem(SETTINGS_KEY) || "null"
+    ) || DEFAULT_SETTINGS
+  );
+
+}
+
+/* =====================================================
+   13. KELUAR DARI AKUN
+===================================================== */
 
 $("logoutButton").addEventListener("click", async () => {
-  if (auth) await signOut(auth);
+
+  if (!auth) return;
+
+  try {
+
+    await signOut(auth);
+
+    setStatus("Anda telah keluar.");
+
+  } catch(error) {
+
+    setStatus("Gagal keluar: " + error.message);
+
+  }
+
 });
+
+/* =====================================================
+   14. SALIN TAUTAN PROFIL
+===================================================== */
 
 $("copyLink").addEventListener("click", async () => {
+
   const link = $("shareLink").textContent;
-  await navigator.clipboard.writeText(link);
-  setStatus("Tautan profil publik berhasil disalin!");
+
+  try {
+
+    await navigator.clipboard.writeText(link);
+
+    setStatus("Tautan profil berhasil disalin!");
+
+  } catch(error) {
+
+    setStatus("Tidak dapat menyalin tautan. Silakan salin manual.");
+
+  }
+
 });
+
+/* =====================================================
+   15. SIMPAN BIODATA DAN FOTO
+===================================================== */
 
 $("saveButton").addEventListener("click", async () => {
+
   const data = collectFormData();
+
   renderProfile(data);
 
-  if (firebaseReady && currentUser && db) {
-    try {
-      $("saveButton").disabled = true;
-      setStatus("Menyimpan biodata ke Firebase...");
-      await setDoc(doc(db, "profiles", currentUser.uid), data, { merge: true });
-      setStatus("✅ Biodata dan foto berhasil disimpan secara online!");
-    } catch (err) {
-      console.error(err);
-      alert("Gagal menyimpan ke Firebase: " + err.message);
-      setStatus("Gagal menyimpan: " + err.message);
-    } finally {
-      $("saveButton").disabled = false;
-    }
-  } else {
-    localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(data));
-    setStatus("Tersimpan di browser perangkat ini (login Google diperlukan agar tersimpan online).");
+  if (!currentUser || !firebaseReady) {
+
+    localStorage.setItem(
+      LOCAL_PROFILE_KEY,
+      JSON.stringify(data)
+    );
+
+    setStatus("Data disimpan sementara di perangkat.");
+
+    return;
+
   }
+
+  try {
+
+    $("saveButton").disabled = true;
+
+    setStatus("Menyimpan profil ke Firebase...");
+
+    await setDoc(
+      doc(db, "profiles", currentUser.uid),
+      {
+        ...data,
+        settings: currentSettings
+      },
+      {merge: true}
+    );
+
+    setStatus("Biodata berhasil disimpan secara online!");
+
+    updateShareLink(currentUser);
+
+  } catch(error) {
+
+    console.error(error);
+
+    setStatus("Gagal menyimpan: " + error.message);
+
+  } finally {
+
+    $("saveButton").disabled = false;
+
+  }
+
 });
+
+/* =====================================================
+   16. HAPUS PROFIL
+===================================================== */
 
 $("resetButton").addEventListener("click", async () => {
-  if (!confirm("Yakin ingin menghapus seluruh data profil?")) return;
-  photoDataUrl = "";
-  coverDataUrl = "";
-  fillForm({});
-  localStorage.removeItem(LOCAL_PROFILE_KEY);
 
-  if (firebaseReady && currentUser && db) {
-    try {
-      await deleteDoc(doc(db, "profiles", currentUser.uid));
-      setStatus("Data profil di Firebase berhasil dihapus.");
-    } catch (err) {
-      setStatus("Gagal menghapus data di Firebase: " + err.message);
-    }
-  } else {
-    setStatus("Data profil lokal berhasil dihapus.");
+  if (!confirm("Yakin ingin menghapus seluruh biodata profil Anda?")) {
+    return;
   }
+
+  if (!currentUser || !firebaseReady) {
+
+    fillForm({});
+
+    localStorage.removeItem(LOCAL_PROFILE_KEY);
+
+    setStatus("Data lokal berhasil dihapus.");
+
+    return;
+
+  }
+
+  try {
+
+    await deleteDoc(
+      doc(db, "profiles", currentUser.uid)
+    );
+
+    photoDataUrl = "";
+    coverDataUrl = "";
+
+    fillForm({});
+
+    applySettings(DEFAULT_SETTINGS);
+
+    setStatus("Profil berhasil dihapus dari Firebase.");
+
+  } catch(error) {
+
+    setStatus("Gagal menghapus profil: " + error.message);
+
+  }
+
 });
 
-// Muat pengaturan tampilan tersimpan saat halaman pertama dibuka
-const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
-applySettings(savedSettings || DEFAULT_SETTINGS);
-</script>
-</body>
-</html>
+/* =====================================================
+   17. PENGATURAN AWAL
+===================================================== */
+
+const initialSettings = JSON.parse(
+  localStorage.getItem(SETTINGS_KEY) || "null"
+);
+
+applySettings(
+  initialSettings || DEFAULT_SETTINGS
+);
+
+  </script>
+  
