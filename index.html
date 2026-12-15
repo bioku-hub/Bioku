@@ -12,6 +12,9 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--purple:#7139c9;--blue:#398bdc;--light:#f3f1fb;--text:#29243b;--card:#fff;--input:#faf9ff;--border:#dedbea;--chosen-font:Arial,sans-serif;--chosen-size:16px;--chosen-weight:400;--chosen-style:normal;--chosen-text-color:#29243b}
 body{font-family:var(--chosen-font);font-size:var(--chosen-size);font-weight:var(--chosen-weight);font-style:var(--chosen-style);background:var(--light);color:var(--chosen-text-color);transition:background .3s,color .3s}
+body {
+  font-size: var(--user-font-size, 32px);
+}
 body.dark-mode{--light:#171525;--text:#f4f1ff;--card:#242137;--input:#302b45;--border:#51496b}
 header{background:linear-gradient(120deg,var(--purple),var(--blue));color:#fff;text-align:center;padding:15px 12px}
 header h1{font-size:21px;margin-bottom:4px}header p{font-size:11px;opacity:.9}
@@ -82,7 +85,22 @@ footer{text-align:center;padding:17px;color:#888;font-size:11px}
   </select>
   <p class="font-sample">Font dekoratif memerlukan koneksi internet saat pertama kali dimuat.</p>
   <div class="setting-grid">
-    <div><label for="fontSizeSetting">📏 Ukuran Tulisan</label><div class="range-line"><input type="range" id="fontSizeSetting" min="16" max="60" value="32"><span class="range-value" id="fontSizeValue">32 px</span></div></div>
+    
+<div>
+  <label for="fontSizeSetting">📏 Ukuran Tulisan</label>
+  <div class="range-line">
+    <input
+      type="range"
+      id="fontSizeSetting"
+      min="16"
+      max="60"
+      step="1"
+      value="32"
+    >
+    <span class="range-value" id="fontSizeValue">32 px</span>
+  </div>
+</div>
+    
     <div><label for="fontWeightSetting">💪 Ketebalan Tulisan</label><select id="fontWeightSetting"><option value="400">Normal</option><option value="500">Medium</option><option value="600">Semi Bold</option><option value="700">Bold</option></select></div>
     <div><label for="fontStyleSetting">✍️ Bentuk Tulisan</label><select id="fontStyleSetting"><option value="normal">Normal</option><option value="italic">Miring / Italic</option></select></div>
     <div><label for="textColorSetting">🎨 Warna Tulisan</label><input type="color" id="textColorSetting" value="#29243b"></div>
