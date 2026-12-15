@@ -618,7 +618,7 @@ if (firebaseReady && auth) {
     if (user) {
       $("signedOut").classList.add("hidden");
       $("signedIn").classList.remove("hidden");
-      $("editArea").classList.remove("hidden");
+        $("editArea").classList.remove("hidden");
       $("settingsButton").classList.remove("hidden");
       $("accountInfo").textContent = `Masuk sebagai: ${user.displayName || ""} (${user.email})`;
 
