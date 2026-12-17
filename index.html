@@ -93,6 +93,7 @@ textarea{min-height:105px;resize:vertical}
   <img class="avatar" id="viewAvatar" src="https://placehold.co/240x240?text=PHOTO" alt="Foto profil">
   <div class="profile-name" id="viewName">Nama Anda</div>
   <div class="username" id="viewUsername">@nama-pengguna</div>
+  <div class="address" id="viewaddress">@address-pengguna</div>
   <div class="bio" id="viewBio">Bio atau deskripsi singkat Anda akan tampil di sini.</div>
   <div class="socials" id="viewLinks"></div>
   <div class="profile-meta" id="viewMeta"></div>
@@ -110,7 +111,6 @@ textarea{min-height:105px;resize:vertical}
    <div class="field full"><label for="bio">Bio / tentang saya</label><textarea id="bio" maxlength="1500" placeholder="Tuliskan bio atau deskripsi tentang diri Anda..."></textarea></div>
 
    <div class="section-title">🔗 Tautan website dan media sosial</div>
-   <div class="field"><label for="Login">Login</label><input id="Login" placeholder="https://bio.bioku-722.workers.dev"></div>
    <div class="field"><label for="website">Website pribadi</label><input id="website" placeholder="https://websiteanda.com"></div>
    <div class="field"><label for="instagram">Instagram</label><input id="instagram" placeholder="https://instagram.com/username"></div>
    <div class="field"><label for="facebook">Facebook</label><input id="facebook" placeholder="https://facebook.com/username"></div>
@@ -178,7 +178,7 @@ let profile = {};
 let publicMode = new URLSearchParams(location.search).has("uid");
 const textFields = ["name","username","bio","website","instagram","facebook","tiktok","twitter","youtube"];
 const defaults = {
- name:"",username:"",bio:"",website:"",instagram:"",facebook:"",tiktok:"",twitter:"",youtube:"",
+ name:"",username:"",address:"",bio:"",website:"",instagram:"",facebook:"",tiktok:"",twitter:"",youtube:"",
  avatarUrl:"",coverUrl:"",fontFamily:"Arial, sans-serif",fontWeight:"400",fontSize:16,
  textColor:"#29243b",accentColor:"#8055df",pageColor:"#f4f2fa"
 };
@@ -208,6 +208,7 @@ function render(p){
  profile={...defaults,...p};
  $("viewName").textContent=profile.name||"Nama Anda";
  $("viewUsername").textContent="@"+(profile.username||"nama-pengguna");
+ $("viewAddress").textContent=profile.address||"Address Anda akan tampil di sini.";
  $("viewBio").textContent=profile.bio||"Bio atau deskripsi singkat Anda akan tampil di sini.";
  $("viewAvatar").src=profile.avatarUrl||"https://placehold.co/240x240?text=PHOTO";
  $("viewCover").style.backgroundImage=profile.coverUrl?
