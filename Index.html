@@ -1096,6 +1096,368 @@ async function loadMyProfile(user){
   const img=document.createElement("img");
   img.className="mini-preview";
   img.src=profile.avatarUrl;
-  $("avatarPreview
-  
+  $("avatarPreview).replaceChildren(img);
 
+ }
+
+}
+
+
+/* =====================================
+   LOAD PUBLIC PROFILE
+   ===================================== */
+
+async function loadPublicProfile(){
+
+ const uid=new URLSearchParams(location.search).get("uid");
+
+ if(!uid){
+  throw new Error("ID profil tidak ditemukan.");
+ }
+
+ const snap=await getDoc(
+  doc(db,"publicProfiles",uid)
+ );
+
+ if(!snap.exists()){
+  throw new Error(
+   "Profil tidak ditemukan atau belum dipublikasikan."
+  );
+ }
+
+ render(snap.data());
+
+ $("editor").classList.add("hidden");
+ $("loginBtn").classList.add("hidden");
+ $("logoutBtn").classList.add("hidden");
+
+ $("authTitle").textContent="Profil publik";
+ $("authStatus").textContent="Halaman profil pribadi";
+
+ $("publicMessage").textContent=
+  "Anda sedang melihat profil publik. Login tidak diperlukan.";
+
+}
+
+
+/* =====================================
+   GOOGLE LOGIN
+   ===================================== */
+
+$("loginBtn").addEventListener("click",async()=>{
+
+ try{
+
+  await signInWithPopup(auth,googleProvider);
+
+ }catch(e){
+
+  alert("Login Google gagal: "+e.message);
+
+ }
+
+});
+
+
+/* =====================================
+   LOGOUT
+   ===================================== */
+
+$("logoutBtn").addEventListener("click",async()=>{
+
+ try{
+
+  await signOut(auth);
+
+ }catch(e){
+
+  alert("Gagal keluar: "+e.message);
+
+ }
+
+});
+
+
+/* =====================================
+   AUTH STATE
+   ===================================== */
+
+onAuthStateChanged(auth,async user=>{
+
+ currentUser=user;
+
+ if(publicMode){
+
+  try{
+
+   await loadPublicProfile();
+
+  }catch(e){
+
+   $("viewName").textContent=e.message;
+   $("editor").classList.add("hidden");
+
+  }
+
+  return;
+
+ }
+
+ $("loginBtn").classList.toggle("hidden",!!user);
+ $("logoutBtn").classList.toggle("hidden",!user);
+
+ $("editorFields").classList.toggle("hidden",!user);
+ $("loginHint").classList.toggle("hidden",!!user);
+
+ $("authTitle").textContent=
+  user
+   ?"Halo, "+(user.displayName||"pengguna")
+   :"Buat profil pribadi Anda";
+
+ $("authStatus").textContent=
+  user
+   ?(user.email||"Anda sudah masuk")
+   :"Masuk dengan Google untuk mengelola dan menyimpan profil.";
+
+ if(user){
+
+  try{
+
+   await loadMyProfile(user);
+
+  }catch(e){
+
+   message("Gagal memuat profil: "+e.message,true);
+
+  }
+
+ }
+
+});
+
+
+/* =====================================
+   USERNAME
+   ===================================== */
+
+$("name").addEventListener("input",()=>{
+
+ if(!$("username").dataset.manual){
+
+  $("username").value=slugify($("name").value);
+
+ }
+
+});
+
+$("username").addEventListener("input",()=>{
+
+ $("username").dataset.manual="1";
+
+ $("username").value=slugify(
+  $("username").value
+ );
+
+});
+
+
+/* =====================================
+   LIVE STYLE PREVIEW
+   ===================================== */
+
+[
+ "fontFamily",
+ "fontWeight",
+ "fontSize",
+ "textColor",
+ "accentColor",
+ "pageColor"
+].forEach(id=>{
+
+ $(id).addEventListener("input",()=>{
+
+  applyStyle(readForm());
+
+ });
+
+});
+
+
+/* =====================================
+   PHOTO INPUT
+   ===================================== */
+
+$("avatarFile").addEventListener("change",async e=>{
+
+ await handlePhoto(e.target.files[0],"avatar");
+
+});
+
+$("coverFile").addEventListener("change",async e=>{
+
+ await handlePhoto(e.target.files[0],"cover");
+
+});
+
+
+/* =====================================
+   SAVE PROFILE
+   ===================================== */
+
+$("saveBtn").addEventListener("click",async()=>{
+
+ if(!currentUser){
+
+  message("Login Google terlebih dahulu.",true);
+  return;
+
+ }
+
+ if(uploadPending>0){
+
+  message("Tunggu proses unggah foto selesai.",true);
+  return;
+
+ }
+
+ try{
+
+  $("saveBtn").disabled=true;
+
+  message("Menyimpan profil ke Firebase...");
+
+  const p=readForm();
+
+  p.avatarUrl=profile.avatarUrl||"";
+  p.coverUrl=profile.coverUrl||"";
+
+  p.email=currentUser.email||"";
+
+  const privateRef=doc(
+   db,"profiles",currentUser.uid
+  );
+
+  const publicRef=doc(
+ db,"publicProfiles",currentUser.uid
+);
+
+// Periksa apakah nama tautan sudah digunakan
+const usernameQuery = query(
+ collection(db,"publicProfiles"),
+ where("username","==",p.username)
+);
+
+const usernameResult = await getDocs(usernameQuery);
+
+const namaSudahDipakai = usernameResult.docs.some(
+ item => item.id !== currentUser.uid
+);
+
+if(namaSudahDipakai){
+ throw new Error(
+  "Nama tautan sudah digunakan. Silakan pilih nama lain."
+ );
+}
+
+const batch=writeBatch(db);
+  const privateData={
+   ...p,
+   updatedAt:serverTimestamp()
+  };
+
+  const publicData={
+   ...p,
+   updatedAt:serverTimestamp()
+  };
+
+  batch.set(privateRef,privateData,{merge:true});
+  batch.set(publicRef,publicData,{merge:true});
+
+  await batch.commit();
+
+  profile=p;
+
+  render(p);
+
+  const url=profileUrl(p);
+
+  $("publicMessage").textContent=
+   "Tautan profil pribadi: "+url;
+
+  message(
+   "Berhasil! Foto, alamat, pekerjaan, dan profil Anda sudah tersimpan."
+  );
+
+ }catch(e){
+
+  console.error("Save profile error:",e);
+
+  message(
+   "Gagal menyimpan: "+e.message,
+   true
+  );
+
+ }finally{
+
+  $("saveBtn").disabled=false;
+
+ }
+
+});
+
+
+/* =====================================
+   COPY PUBLIC LINK
+   ===================================== */
+
+$("copyBtn").addEventListener("click",async()=>{
+
+ if(!currentUser){
+
+  message("Login Google terlebih dahulu.",true);
+  return;
+
+ }
+
+ const url=profileUrl(readForm());
+
+ try{
+
+  await navigator.clipboard.writeText(url);
+
+  message("Tautan profil berhasil disalin: "+url);
+
+ }catch{
+
+  message("Salin tautan profil ini: "+url);
+
+ }
+
+});
+
+
+/* =====================================
+   DARK / LIGHT MODE
+   ===================================== */
+
+$("themeBtn").addEventListener("click",()=>{
+
+ document.body.classList.toggle("dark");
+
+});
+
+
+/* =====================================
+   PUBLIC MODE
+   ===================================== */
+
+if(publicMode){
+
+ $("editor").classList.add("hidden");
+ $("loginBtn").classList.add("hidden");
+
+}
+
+</script>
+</body>
+</html>
