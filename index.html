@@ -510,20 +510,40 @@ $("copyBtn").addEventListener("click",async()=>{
  catch{message("Salin tautan berikut: "+url);}
 });
 
-/* DARK / LIGHT MODE */
+
+/* DARK / LIGHT MODE - PRIVATE DAN PUBLIC */
+
 function applyTheme(){
- const dark=localStorage.getItem("profileTheme")==="dark";
- document.body.classList.toggle("dark",dark);
- const p=profile&&Object.keys(profile).length?profile:defaults;
+ const dark = localStorage.getItem("profileTheme") === "dark";
+
+ document.body.classList.toggle("dark", dark);
+
+ const p = profile && Object.keys(profile).length
+  ? profile
+  : defaults;
+
  applyStyle(p);
+
+ $("themeBtn").textContent = dark
+  ? "☀️ Mode Terang"
+  : "🌙 Mode Gelap";
 }
+
+// Terapkan tema saat halaman dibuka
 applyTheme();
+
+// Tombol tema tetap aktif di halaman publik
 $("themeBtn").addEventListener("click",()=>{
- const dark=!document.body.classList.contains("dark");
- localStorage.setItem("profileTheme",dark?"dark":"light");
+ const dark = !document.body.classList.contains("dark");
+
+ localStorage.setItem(
+  "profileTheme",
+  dark ? "dark" : "light"
+ );
+
  applyTheme();
 });
-
+ 
 /* PUBLIC MODE */
 if(publicMode){
  $("editor").classList.add("hidden");
